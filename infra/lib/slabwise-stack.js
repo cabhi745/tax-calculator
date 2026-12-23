@@ -36,14 +36,13 @@ class SlabwiseStack extends cdk.Stack {
 
     // GitHub Actions authenticates with short-lived OIDC tokens.
     // No AWS access keys are stored anywhere.
-    const oidcProvider = new iam.OpenIdConnectProvider(this, "GitHubOidc", {
-      url: "https://token.actions.githubusercontent.com",
-      clientIds: ["sts.amazonaws.com"],
-      thumbprints: [
-        "6938fd4d98bab03faadb97b343dfc7c7c9e37890",
-        "1c58a3a8e8e9c9c0b1b5b3b0a1f3f3e2d4c5b6a7",
-      ],
-    });
+    // Created once by infra/bootstrap.yaml; imported here so the
+    // one-time console step and CDK never fight over it.
+    const oidcProvider = iam.OpenIdConnectProvider.fromOpenIdConnectProviderArn(
+      this,
+      "GitHubOidc",
+      `arn:aws:iam::${this.account}:oidc-provider/token.actions.githubusercontent.com`
+    );
 
     const deployRole = new iam.Role(this, "GitHubDeployRole", {
       roleName: "slabwise-github-deploy",

@@ -1,0 +1,83 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: One-time bootstrap - lets GitHub Actions deploy Slabwise infrastructure via CDK. Create this stack once in the AWS console; after that, GitHub Actions does everything.
+
+Parameters:
+  GitHubRepo:
+    Type: String
+    Default: cabhi745/tax-calculator
+    Description: GitHub repository allowed to deploy (owner/repo)
+
+Resources:
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList:
+        - sts.amazonaws.com
+      ThumbprintList:
+        - 6938fd4d98bab03faadb97b343dfc7c7c9e37890
+        - 1c58a3a8e8e9c9c0b1b5b3b0a1f3f3e2d4c5b6a7
+
+  InfraDeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: slabwise-infra-deploy
+      Description: Assumed by GitHub Actions (main branch, approved environment) to run CDK deploys for Slabwise
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+              StringLike:
+                token.actions.githubusercontent.com:sub:
+                  - !Sub "repo:${GitHubRepo}:ref:refs/heads/main"
+                  - !Sub "repo:${GitHubRepo}:environment:production"
+      Policies:
+        - PolicyName: cdk-deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # CDK deploys through CloudFormation and creates the site
+              # bucket, CloudFront distribution and the site deploy role.
+              - Effect: Allow
+                Action:
+                  - cloudformation:*
+                  - s3:*
+                  - cloudfront:*
+                  - ssm:GetParameter
+                  - ssm:PutParameter
+                  - sts:GetCallerIdentity
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - iam:CreateRole
+                  - iam:DeleteRole
+                  - iam:GetRole
+                  - iam:UpdateRole
+                  - iam:TagRole
+                  - iam:UntagRole
+                  - iam:PutRolePolicy
+                  - iam:DeleteRolePolicy
+                  - iam:GetRolePolicy
+                  - iam:AttachRolePolicy
+                  - iam:DetachRolePolicy
+                  - iam:PassRole
+                  - iam:CreateOpenIDConnectProvider
+                  - iam:GetOpenIDConnectProvider
+                  - iam:DeleteOpenIDConnectProvider
+                  - iam:TagOpenIDConnectProvider
+                Resource:
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/slabwise-*"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/cdk-*"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+
+Outputs:
+  InfraDeployRoleArn:
+    Description: Add this as the GitHub repository variable AWS_INFRA_ROLE_ARN
+    Value: !GetAtt InfraDeployRole.Arn
