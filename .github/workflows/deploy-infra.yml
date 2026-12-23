@@ -1,0 +1,39 @@
+name: Deploy infrastructure (CDK)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "infra/**"
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy-infra:
+    runs-on: ubuntu-latest
+    environment: production
+    if: vars.AWS_INFRA_ROLE_ARN != ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: infra/package-lock.json
+      - name: Configure AWS credentials (OIDC, no stored keys)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_INFRA_ROLE_ARN }}
+          aws-region: ap-south-1
+      - name: Install CDK app dependencies
+        working-directory: infra
+        run: npm ci
+      - name: Bootstrap CDK (idempotent) and deploy
+        working-directory: infra
+        run: |
+          npx cdk bootstrap aws://$(aws sts get-caller-identity --query Account --output text)/ap-south-1
+          npx cdk deploy --require-approval never --outputs-file outputs.json
+          cat outputs.json
