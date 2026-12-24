@@ -25,7 +25,7 @@ export default function PaymentForm({ yearConfig, category, value, onChange }) {
         : "Payment amount";
 
   return (
-    <form id="panel-payment" role="tabpanel" aria-labelledby="tab-payment" noValidate>
+    <form id="panel-payment" role="tabpanel" aria-labelledby="tab-payment" noValidate onSubmit={(event) => event.preventDefault()}>
       <div className="field">
         <label htmlFor="paymentCategory">What are you paying for?</label>
         <select
@@ -53,7 +53,7 @@ export default function PaymentForm({ yearConfig, category, value, onChange }) {
           value={value.amount}
           onChange={(amount) => set({ amount })}
         />
-        <p className="field-hint">{wordsHint(Number(value.amount) || 0)}</p>
+        <p className="field-hint">{wordsHint(Number(value.amount) || 0, category.thresholdPeriod === "month" ? "a month" : category.thresholdPeriod === "transaction" ? "" : "a year")}</p>
         <Chips options={AMOUNT_CHIPS} onPick={(amount) => set({ amount })} />
       </div>
 

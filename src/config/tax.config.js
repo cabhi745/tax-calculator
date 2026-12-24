@@ -311,4 +311,3 @@ export const TAX_CONFIG = {
   },
 };
 
-export default TAX_CONFIG;

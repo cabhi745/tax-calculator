@@ -5,7 +5,10 @@
  */
 
 export function num(value) {
-  const parsed = Number(String(value ?? "").replace(/[^0-9.]/g, ""));
+  if (typeof value === "number") return Number.isFinite(value) && value > 0 ? value : 0;
+  const cleaned = String(value ?? "").replace(/,/g, "").trim();
+  if (!/^\d+(\.\d+)?$/.test(cleaned)) return 0;
+  const parsed = Number(cleaned);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 }
 
@@ -160,7 +163,10 @@ export function calculatePayment(yearConfig, category, input) {
     crossedThisPayment:
       applies &&
       alreadyPaid > 0 &&
-      !crosses(alreadyPaid, threshold) &&
-      !(category.aggregateThreshold && crosses(alreadyPaid, category.aggregateThreshold)),
+      !(
+        category.aggregateThreshold
+          ? crosses(alreadyPaid, category.aggregateThreshold)
+          : crosses(alreadyPaid, threshold)
+      ),
   };
 }

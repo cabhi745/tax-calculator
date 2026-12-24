@@ -1,36 +1,63 @@
 # Slabwise infrastructure (AWS CDK)
 
-Creates everything the site needs, and nothing else:
+Everything the site needs on AWS, defined as code and deployed by
+GitHub Actions. The account owner runs the one-time bootstrap step
+personally; after that, no laptop and no stored AWS keys are involved.
 
-- A private S3 bucket for the built site (only CloudFront can read it)
-- A CloudFront distribution for HTTPS and caching
-- An IAM role that GitHub Actions assumes via OIDC to deploy
-  (no AWS keys stored in GitHub; role can only write to this bucket
-  and clear this distribution's cache, and only from `main`)
+## What it creates
 
-## Deploy (run by the account owner)
+- A **private S3 bucket** for the built site — only CloudFront can
+  read it (Origin Access Control, public access blocked, SSL enforced).
+- A **CloudFront distribution** — HTTPS redirect, compression,
+  security headers, `index.html` as the default root object.
+- A **site deploy role** (`slabwise-github-deploy`) that GitHub Actions
+  assumes via OIDC, only from this repo's `main` branch. It can write
+  to the one bucket and invalidate the one distribution. Nothing else.
 
-Prerequisites: AWS account with MFA and a budget alert, AWS CLI
-configured locally (`aws configure`), Node.js 20+.
+Region is `ap-south-1` (Mumbai) throughout.
+
+## One-time setup
+
+Full click-by-click version, with costs and the security checklist:
+[../docs/AWS-SETUP-AND-AI-PLAN.md](../docs/AWS-SETUP-AND-AI-PLAN.md).
+The short version:
+
+1. In the AWS console (Mumbai region), create a CloudFormation stack
+   named `slabwise-bootstrap` from [`bootstrap.yaml`](bootstrap.yaml).
+   This creates the GitHub OIDC provider and the infra-deploy role —
+   the one step Actions cannot do for itself. Cost: ₹0.
+2. Add the stack output `InfraDeployRoleArn` as the GitHub repository
+   variable `AWS_INFRA_ROLE_ARN`
+   (Settings → Secrets and variables → Actions → Variables).
+3. Run the **Deploy infrastructure (CDK)** workflow. It bootstraps CDK
+   (idempotent) and deploys this stack, printing four outputs.
+4. Add three outputs as repo variables, then run the site workflow:
+
+   | GitHub variable | CDK output |
+   | --- | --- |
+   | `AWS_S3_BUCKET` | `BucketName` |
+   | `AWS_ROLE_ARN` | `DeployRoleArn` |
+   | `CLOUDFRONT_DISTRIBUTION_ID` | `DistributionId` |
+
+   The fourth output, `DistributionDomain`, is the live site address.
+
+After that: pushes to `main` deploy the site; pushes touching
+`infra/**` redeploy infrastructure. Authorisation is never repeated —
+each run mints a fresh short-lived OIDC token.
+
+Note: changes to `bootstrap.yaml` itself do **not** auto-apply; update
+the `slabwise-bootstrap` stack in the console if it ever changes.
+
+## Local use (optional, owner only)
 
 ```bash
 cd infra
 npm install
-npx cdk bootstrap aws://<your-account-id>/ap-south-1   # one-time per account/region
-npx cdk deploy
+npx cdk synth    # render the CloudFormation template, no AWS calls
 ```
 
-The deploy prints four outputs. Add three of them as GitHub repository
-variables (Settings -> Secrets and variables -> Actions -> Variables):
-
-| GitHub variable | CDK output |
-| --- | --- |
-| `AWS_S3_BUCKET` | `BucketName` |
-| `AWS_ROLE_ARN` | `DeployRoleArn` |
-| `CLOUDFRONT_DISTRIBUTION_ID` | `DistributionId` |
-
-Then push to `main` (or run the workflow manually) and the site deploys
-to the `DistributionDomain` address.
+Deploying from a laptop is possible with AWS CLI credentials, but the
+GitHub Actions route above is the intended path.
 
 ## Cost notes
 
@@ -39,6 +66,6 @@ to the `DistributionDomain` address.
 - IAM, OIDC, CloudFormation: free.
 - CDK bootstrap creates one small S3 bucket for deployment assets:
   a few paise per month.
-- A custom domain is optional and is the only real recurring cost
-  if you choose one. Avoid Route 53 hosted zones (USD 0.50/month)
-  by using your registrar's or Cloudflare's free DNS.
+- A custom domain is optional and is the only real recurring cost if
+  chosen. Avoid Route 53 hosted zones (USD 0.50/month) by using the
+  registrar's or Cloudflare's free DNS.

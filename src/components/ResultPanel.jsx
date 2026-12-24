@@ -6,6 +6,11 @@ function AnimatedAmount({ value }) {
   const previous = useRef(0);
 
   useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      previous.current = value;
+      setDisplay(value);
+      return;
+    }
     const from = previous.current;
     const start = performance.now();
     const duration = 380;
@@ -61,7 +66,7 @@ export function SalaryResult({ yearConfig, grossSalary, result }) {
           <LedgerRow label="Rebate" value={"− " + fmt(result.rebateAmount)} muted />
         )}
         {result.marginalReliefApplied && (
-          <LedgerRow label="Marginal relief applied" value="capped" muted />
+          <LedgerRow label="Marginal relief" value={"− " + fmt(result.slabTax - result.taxAfterRebate)} muted />
         )}
         {result.surcharge > 0 && (
           <LedgerRow label="Surcharge" value={fmt(result.surcharge)} tag={result.surchargeRate + "%"} />
@@ -117,7 +122,9 @@ export function PaymentResult({ category, amount, result }) {
         <span className="verdict applies">TDS applies · {category.reference}</span>
       ) : (
         <span className="verdict clear">
-          No TDS — below the {compact(result.threshold)} threshold
+          {result.threshold > 0
+            ? `No TDS — below the ${compact(result.threshold)} threshold`
+            : "No TDS on a nil payment"}
         </span>
       )}
       <div className="ledger">
@@ -125,7 +132,7 @@ export function PaymentResult({ category, amount, result }) {
         <LedgerRow label="Threshold" value={thresholdText(category)} muted />
         <LedgerRow label="Amount TDS is calculated on" value={fmt(result.taxableBase)} />
         <LedgerRow
-          label="Rate applied"
+          label={result.applies ? "Rate applied" : "Rate"}
           value={result.rate + "%"}
           tag={result.noPanApplied ? "no PAN" : category.legacyReference ? "earlier " + category.legacyReference : ""}
         />

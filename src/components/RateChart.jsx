@@ -21,20 +21,20 @@ export default function RateChart({ yearConfig, onPick }) {
           </thead>
           <tbody>
             {yearConfig.paymentCategories.map((category) => (
-              <tr
-                key={category.id}
-                tabIndex={0}
-                role="button"
-                aria-label={`Calculate TDS for ${category.label}`}
-                onClick={() => onPick(category.id)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    onPick(category.id);
-                  }
-                }}
-              >
-                <td>{category.label}</td>
+              <tr key={category.id} onClick={() => onPick(category.id)}>
+                <td>
+                  <button
+                    type="button"
+                    className="row-pick"
+                    aria-label={`Calculate TDS for ${category.label}`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onPick(category.id);
+                    }}
+                  >
+                    {category.label}
+                  </button>
+                </td>
                 <td>
                   <span className="ref">{category.reference}</span>
                   <span className="legacy">earlier {category.legacyReference}</span>

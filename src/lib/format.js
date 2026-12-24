@@ -14,10 +14,11 @@ export function compact(value) {
   return fmt(value);
 }
 
-export function wordsHint(value) {
+export function wordsHint(value, period = "a year") {
   if (!value) return "";
-  if (value >= 10000000) return "That's " + trim(value / 10000000) + " crore a year.";
-  if (value >= 100000) return "That's " + trim(value / 100000) + " lakh a year.";
+  const suffix = period ? " " + period : "";
+  if (value >= 10000000) return "That's " + trim(value / 10000000) + " crore" + suffix + ".";
+  if (value >= 100000) return "That's " + trim(value / 100000) + " lakh" + suffix + ".";
   return "";
 }
 

@@ -107,3 +107,139 @@ test("bank interest: senior citizen threshold", () => {
   assert.equal(senior.applies, false);
   assert.equal(regular.tds, 8000);
 });
+
+import { num } from "../src/lib/calculator.js";
+
+test("num: parses grouped digits, rejects negatives and junk", () => {
+  assert.equal(num("18,00,000"), 1800000);
+  assert.equal(num("-5000"), 0);
+  assert.equal(num("1.2.3"), 0);
+  assert.equal(num(""), 0);
+  assert.equal(num(null), 0);
+  assert.equal(num(250000), 250000);
+});
+
+test("threshold boundary: exactly at threshold means no TDS (above-only)", () => {
+  const r = calculatePayment(year, category("professional-fees"), {
+    amount: 50000,
+    hasPan: true,
+  });
+  assert.equal(r.applies, false);
+  const over = calculatePayment(year, category("professional-fees"), {
+    amount: 50001,
+    hasPan: true,
+  });
+  assert.equal(over.applies, true);
+});
+
+test("property purchase: threshold is inclusive (>= 50 lakh)", () => {
+  const at = calculatePayment(year, category("property-purchase"), {
+    amount: 5000000,
+    hasPan: true,
+  });
+  assert.equal(at.applies, true);
+  assert.equal(at.tds, 50000);
+  const below = calculatePayment(year, category("property-purchase"), {
+    amount: 4999999,
+    hasPan: true,
+  });
+  assert.equal(below.applies, false);
+});
+
+test("director fees: no threshold, TDS from first rupee; nil payment no TDS", () => {
+  const r = calculatePayment(year, category("director-fees"), { amount: 1000, hasPan: true });
+  assert.equal(r.applies, true);
+  assert.equal(r.tds, 100);
+  const nil = calculatePayment(year, category("director-fees"), { amount: 0, hasPan: true });
+  assert.equal(nil.applies, false);
+  assert.equal(nil.tds, 0);
+});
+
+test("contractor aggregate threshold crossed by cumulative payments", () => {
+  const r = calculatePayment(year, category("contractor"), {
+    amount: 20000,
+    alreadyPaidThisYear: 90000,
+    payeeType: "individual",
+    hasPan: true,
+  });
+  assert.equal(r.applies, true);
+  assert.equal(r.crossedThisPayment, true);
+});
+
+test("rent: monthly threshold, already-paid ignored", () => {
+  const r = calculatePayment(year, category("rent-building"), {
+    amount: 50000,
+    alreadyPaidThisYear: 600000,
+    hasPan: true,
+  });
+  assert.equal(r.applies, false);
+});
+
+test("goods purchase excess base across payments", () => {
+  const r = calculatePayment(year, category("goods-purchase"), {
+    amount: 2000000,
+    alreadyPaidThisYear: 4500000,
+    hasPan: true,
+  });
+  // Cumulative 65L, excess over 50L is 15L; none taxed before.
+  assert.equal(r.taxableBase, 1500000);
+  assert.equal(r.tds, 1500);
+});
+
+test("no PAN does not lower a rate already above 20%", () => {
+  const cat = { ...category("professional-fees"), rate: 30 };
+  const r = calculatePayment(year, cat, { amount: 100000, hasPan: false });
+  assert.equal(r.rate, 30);
+});
+
+test("salary: zero and tiny incomes pay no tax; rounding to nearest 10", () => {
+  assert.equal(calculateSalary(year, { grossSalary: 0, regime: "new" }).totalTax, 0);
+  const r = calculateSalary(year, { grossSalary: 1300000, regime: "new" });
+  assert.equal(r.totalTax % 10, 0);
+});
+
+test("salary: already deducted and months remaining spread the balance", () => {
+  const r = calculateSalary(year, {
+    grossSalary: 1800000,
+    regime: "new",
+    tdsAlreadyDeducted: 50800,
+    monthsRemaining: 4,
+  });
+  assert.equal(r.balanceTax, 100000);
+  assert.equal(r.monthlyTds, 25000);
+});
+
+test("old regime senior and super-senior slabs", () => {
+  const senior = calculateSalary(year, {
+    grossSalary: 600000,
+    regime: "old",
+    ageGroup: "senior",
+  });
+  // Taxable 5.5L: 5% of 2L = 10,000 + 20% of 50k = 10,000; rebate cap
+  // does not apply above 5L; +4% cess = 20,800.
+  assert.equal(senior.totalTax, 20800);
+  const superSenior = calculateSalary(year, {
+    grossSalary: 550000,
+    regime: "old",
+    ageGroup: "superSenior",
+  });
+  assert.equal(superSenior.taxableIncome, 500000);
+  assert.equal(superSenior.totalTax, 0);
+});
+
+test("surcharge applies above 50 lakh taxable (new regime capped table)", () => {
+  const r = calculateSalary(year, { grossSalary: 6000000, regime: "new" });
+  assert.equal(r.surchargeRate, 10);
+  assert.ok(r.surcharge > 0);
+});
+
+test("FY 2025-26 categories use legacy section references", () => {
+  const old = config.years["2025-26"].paymentCategories.find((c) => c.id === "contractor");
+  assert.equal(old.reference, "Sec. 194C");
+  const r = calculatePayment(config.years["2025-26"], old, {
+    amount: 200000,
+    payeeType: "other",
+    hasPan: true,
+  });
+  assert.equal(r.tds, 4000);
+});

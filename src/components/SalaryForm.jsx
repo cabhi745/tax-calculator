@@ -15,7 +15,7 @@ export default function SalaryForm({ yearConfig, value, onChange }) {
   const gross = Number(value.grossSalary) || 0;
 
   return (
-    <form id="panel-salary" role="tabpanel" aria-labelledby="tab-salary" noValidate>
+    <form id="panel-salary" role="tabpanel" aria-labelledby="tab-salary" noValidate onSubmit={(event) => event.preventDefault()}>
       <div className="field">
         <label htmlFor="grossSalary">Annual gross salary</label>
         <MoneyInput

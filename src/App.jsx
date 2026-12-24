@@ -22,7 +22,11 @@ function initialStateFromUrl() {
       monthsRemaining: 12,
     },
     payment: {
-      categoryId: params.get("type") || TAX_CONFIG.years[TAX_CONFIG.defaultYear].paymentCategories[0].id,
+      categoryId: TAX_CONFIG.years[TAX_CONFIG.defaultYear].paymentCategories.some(
+        (item) => item.id === params.get("type")
+      )
+        ? params.get("type")
+        : TAX_CONFIG.years[TAX_CONFIG.defaultYear].paymentCategories[0].id,
       amount: num(params.get("amount")) || 100000,
       alreadyPaid: "",
       payeeType: "individual",
